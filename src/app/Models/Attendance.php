@@ -1,74 +1,86 @@
 <?php
+
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Attendance extends Model
 {
-    use HasFactory;
+    protected $fillable = ['work_date', 'start_time', 'end_time'];
 
-    protected $fillable = [
-        'user_id',
-        'work_date',
-        'start_time',
-        'end_time',
-        'break_time'
+    protected $casts = [
+        'work_date' => 'immutable_date',
+        'start_time' => 'immutable_datetime',
+        'end_time' => 'immutable_datetime',
     ];
 
-    protected $dates = [
-        'work_date',
-        'start_time',
-        'end_time'
-    ];
+    public function setWorkDateAttribute($value): void
+    {
+        $this->attributes['work_date'] = CarbonImmutable::parse($value)->toDateString();
+    }
 
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    public function breaktimes()
+    public function breaktimes(): HasMany
     {
-        return $this->hasMany(Breaktime::class);
+        return $this->hasMany(Breaktime::class)->chaperone()->orderBy('start_time')->orderBy('id');
     }
 
-    public function getTotalBreakTimeAttribute()
+    public function scopeOnDay(Builder $query, CarbonImmutable $day): void
     {
-        $totalSeconds = 0;
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            $query->whereDate('work_date', $day);
+        } else {
+            $query->where('work_date', $day->toDateString());
+        }
+    }
+
+    public function getStateAttribute(): string
+    {
+        $previous = $this->start_time;
+        if (!$previous->isSameDay($this->work_date)) {
+            return 'invalid';
+        }
         foreach ($this->breaktimes as $break) {
-            if ($break->end_time) {
-                $totalSeconds += $break->end_time->diffInSeconds($break->start_time);
+            if (!$previous || $break->start_time < $previous ||
+                ($break->end_time && $break->end_time < $break->start_time)) {
+                return 'invalid';
             }
+            $previous = $break->end_time;
         }
 
-        $hours = floor($totalSeconds / 3600);
-        $minutes = floor(($totalSeconds % 3600) / 60);
-        $seconds = $totalSeconds % 60;
+        if ($this->end_time) {
+            return $previous && $previous <= $this->end_time && $this->end_time->isSameDay($this->work_date)
+                ? 'finished' : 'invalid';
+        }
 
-        return sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
+        return $previous ? 'working' : 'break';
     }
 
-    public function getWorkTimeAttribute()
+    private function breakSeconds(): int
     {
-        if (!$this->end_time) {
+        return $this->breaktimes->sum(fn (Breaktime $break) => $break->end_time
+            ? $break->end_time->timestamp - $break->start_time->timestamp : 0);
+    }
+
+    public function getTotalBreakTimeAttribute(): string
+    {
+        return $this->state === 'invalid' ? '-' : gmdate('H:i:s', $this->breakSeconds());
+    }
+
+    public function getWorkTimeAttribute(): string
+    {
+        if ($this->state !== 'finished') {
             return '-';
         }
 
-        $totalSeconds = $this->end_time->diffInSeconds($this->start_time);
-        $breakSeconds = 0;
-
-        foreach ($this->breaktimes as $break) {
-            if ($break->end_time) {
-                $breakSeconds += $break->end_time->diffInSeconds($break->start_time);
-            }
-        }
-
-        $workSeconds = $totalSeconds - $breakSeconds;
-        $hours = floor($workSeconds / 3600);
-        $minutes = floor(($workSeconds % 3600) / 60);
-        $seconds = $workSeconds % 60;
-
-        return sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
+        return gmdate('H:i:s', $this->end_time->timestamp - $this->start_time->timestamp - $this->breakSeconds());
     }
 }

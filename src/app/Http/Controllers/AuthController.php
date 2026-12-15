@@ -2,65 +2,94 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\User;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class AuthController extends Controller
 {
-    // ユーザーログイン画面を表示
-    public function showLoginForm()
+    private const EMAIL_RULES = ['required', 'string', 'email', 'max:255'];
+    private const MESSAGES = [
+        'name.required' => '名前を入力してください。',
+        'name.string' => '名前を文字で入力してください。',
+        'name.max' => '名前は255文字以内で入力してください。',
+        'email.required' => 'メールアドレスを入力してください。',
+        'email.string' => 'メールアドレスを文字で入力してください。',
+        'email.email' => 'メールアドレスの形式を確認してください。',
+        'email.max' => 'メールアドレスは255文字以内で入力してください。',
+        'email.unique' => 'このメールアドレスはすでに登録されています。',
+        'password.required' => 'パスワードを入力してください。',
+        'password.string' => 'パスワードを文字で入力してください。',
+        'password.min' => 'パスワードは8文字以上で入力してください。',
+        'password.confirmed' => '確認用パスワードが一致しません。',
+    ];
+
+    public function showLoginForm(): View
     {
         return view('auth.login');
     }
 
-    // ログイン処理
-    public function login(Request $request)
+    public function login(Request $request): RedirectResponse
     {
-        $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
-        ]);
+        $credentials = $request->validate([
+            'email' => self::EMAIL_RULES,
+            'password' => ['required', 'string'],
+        ], self::MESSAGES);
 
-        if (Auth::attempt($request->only('email', 'password'))) {
-            return redirect()->route('home')->with('success', 'ログインしました');
+        if (!Auth::attempt($credentials)) {
+            return back()->onlyInput('email')->withErrors([
+                'email' => 'メールアドレスまたはパスワードが違います。',
+            ]);
         }
 
-        return back()->withErrors([
-            'email' => 'メールアドレスかパスワードが間違っています。',
-        ]);
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('home'))->with('success', 'ログインしました。');
     }
 
-    // ログアウト
-    public function logout()
+    public function logout(Request $request): RedirectResponse
     {
         Auth::logout();
-        return redirect()->route('login')->with('success', 'ログアウトしました');
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')->with('success', 'ログアウトしました。');
     }
 
-    // ユーザー登録画面を表示
-    public function showRegisterForm()
+    public function showRegisterForm(): View
     {
         return view('auth.register');
     }
 
-    // ユーザー登録処理
-    public function register(Request $request)
+    public function register(Request $request): RedirectResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8|confirmed',
-        ]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => [...self::EMAIL_RULES, 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', function ($field, $value, $fail) {
+                if (is_string($value) && str_contains($value, "\0")) {
+                    $fail('パスワードに使用できない文字が含まれています。');
+                }
+                if (is_string($value) && strlen($value) > 72) {
+                    $fail('パスワードは72バイト以内で入力してください。');
+                }
+            }],
+        ], self::MESSAGES);
 
-        User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-        ]);
+        try {
+            User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => Hash::make($data['password']),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return back()->onlyInput('name', 'email')->withErrors(['email' => self::MESSAGES['email.unique']]);
+        }
 
-        return redirect()->route('login')->with('success', 'ユーザー登録が完了しました');
+        return redirect()->route('login')->with('success', 'ユーザー登録が完了しました。');
     }
 }

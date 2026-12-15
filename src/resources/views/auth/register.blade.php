@@ -1,27 +1,17 @@
 @extends('layouts.app')
+@section('title', '会員登録')
 
 @section('content')
-<div class="auth-container">
-    <h2>会員登録</h2>
-    <form method="POST" action="{{ route('register') }}" class="auth-form">
-        @csrf
-        <div class="form-group">
-            <input type="text" name="name" placeholder="名前" required>
-        </div>
-        <div class="form-group">
-            <input type="email" name="email" placeholder="メールアドレス" required>
-        </div>
-        <div class="form-group">
-            <input type="password" name="password" placeholder="パスワード" required>
-        </div>
-        <div class="form-group">
-            <input type="password" name="password_confirmation" placeholder="確認用パスワード" required>
-        </div>
-        <button type="submit" class="auth-button">会員登録</button>
-        <div class="login-section">
-            <p class="auth-link">アカウントをお持ちの方はこちらから</p>
-            <a href="{{ route('login') }}" style = "color: blue;">ログイン</a>
-        </div>
-    </form>
-</div>
+    <section class="panel auth-panel">
+        <h1>会員登録</h1>
+        <form method="post" action="{{ route('register') }}">
+            @csrf
+            <x-field name="name" type="text" label="名前" autocomplete="name" />
+            <x-field name="email" type="email" label="メールアドレス" autocomplete="username" />
+            <x-field name="password" type="password" label="パスワード" autocomplete="new-password" hint="8文字以上、72バイト以内" />
+            <x-field name="password_confirmation" type="password" label="パスワード（確認）" autocomplete="new-password" />
+            <button class="button main-action">会員登録</button>
+        </form>
+        <p class="switch-form">登録済みの方は<a href="{{ route('login') }}">ログイン</a></p>
+    </section>
 @endsection

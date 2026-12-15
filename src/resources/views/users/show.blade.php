@@ -1,32 +1,15 @@
-<!-- users/show.blade.php -->
 @extends('layouts.app')
+@section('title', '勤怠履歴')
 
 @section('content')
-<h2>{{ $user->name }}の勤怠表</h2>
-<div class="attendance-table">
-    <table>
-        <thead>
-            <tr>
-                <th>日付</th>
-                <th>勤務開始</th>
-                <th>勤務終了</th>
-                <th>休憩時間</th>
-                <th>勤務時間</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($attendances as $attendance)
-                <tr>
-                    <td>{{ $attendance->work_date->format('m/d')}}</td>
-                    <td>{{ $attendance->start_time->format('H:i:s') }}</td>
-                    <td>{{ $attendance->end_time ? $attendance->end_time->format('H:i:s') : '-' }}</td>
-                    <td>{{ $attendance->total_break_time }}</td>
-                    <td>{{ $attendance->work_time }}</td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
-
-    {{ $attendances->links() }}
-</div>
+    @if(auth()->user()->is_admin)
+        <a class="back" href="{{ route('users.index') }}"><x-icon name="left" />社員一覧</a>
+    @endif
+    <div class="page-head">
+        <h1>{{ $user->name }}さんの勤怠履歴</h1>
+        <span>{{ $attendances->total() }}件</span>
+    </div>
+    <section class="panel list-panel" aria-label="新しい日付順の勤怠履歴">
+        @include('partials.ledger', ['daily' => false])
+    </section>
 @endsection

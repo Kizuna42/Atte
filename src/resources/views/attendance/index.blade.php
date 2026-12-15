@@ -1,41 +1,26 @@
 @extends('layouts.app')
+@section('title', '日別勤怠')
 
 @section('content')
-<div class="attendance-container">
-    <h2>{{ $date ?? '' }}</h2>
-    <div class="date-navigation">
-        <a href="{{ route('attendance.index', ['date' => $prevDate]) }}" class="nav-arrow">&lt;</a>
-        <span>{{ $currentDate }}</span>
-        <a href="{{ route('attendance.index', ['date' => $nextDate]) }}" class="nav-arrow">&gt;</a>
+    <div class="page-head">
+        <h1>日別勤怠</h1>
+        <span>{{ auth()->user()->is_admin ? '全社員' : auth()->user()->name }}</span>
     </div>
-    <div class="attendance-table">
-        <table>
-            <thead>
-                <tr>
-                    <th>名前</th>
-                    <th>勤務開始</th>
-                    <th>勤務終了</th>
-                    <th>休憩時間</th>
-                    <th>勤務時間</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($attendances as $attendance)
-                <tr>
-                    <td>{{ $attendance->user->name }}</td>
-                    <td>{{ $attendance->start_time->format('H:i:s') }}</td>
-                    <td>{{  $attendance->end_time ? $attendance->end_time->format('H:i:s') : '-' }}</td>
-                    <td>{{ $attendance->total_break_time }}</td>
-                    <td>{{ $attendance->work_time }}</td>
-                </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-    <div class="pagination">
-        @for ($i = 1; $i <= $attendances->lastPage(); $i++)
-        <a href="{{ route('attendance.index', ['date' => $currentDate, 'page' => $i]) }}" class="{{ $attendances->currentPage() == $i ? 'active' : '' }}">{{ $i }}</a>
-        @endfor
-    </div>
-</div>
+    <section class="panel list-panel" aria-label="日別の記録">
+        <div class="date-tools">
+            <nav aria-label="表示日の選択" class="date-navigation">
+                <a class="icon-link" aria-label="前日" href="{{ route('attendance.index', ['date' => $prevDate]) }}"><x-icon name="left" /></a>
+                <time datetime="{{ $date }}">{{ $currentDate }}</time>
+                <a class="icon-link" aria-label="翌日" href="{{ route('attendance.index', ['date' => $nextDate]) }}"><x-icon name="right" /></a>
+            </nav>
+            <form class="date-form" action="{{ route('attendance.index') }}" method="get">
+                <label for="date" class="sr-only">日付を指定</label>
+                <input type="date" name="date" id="date" required value="{{ $date }}" min="1000-01-01" max="9999-12-31" @error('date') aria-invalid="true" aria-describedby="date-error" @enderror>
+                <button class="button secondary">表示</button>
+                <a href="{{ route('attendance.index') }}">今日</a>
+            </form>
+        </div>
+        @error('date')<p id="date-error" role="alert" class="field-error">{{ $message }}</p>@enderror
+        @include('partials.ledger', ['daily' => true])
+    </section>
 @endsection
