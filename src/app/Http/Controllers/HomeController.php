@@ -2,33 +2,30 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
-use App\Models\Attendance;
-use App\Models\Breaktime;
+use App\Services\TimeClock;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class HomeController extends Controller
 {
-    public function index()
+    public function index(Request $request, TimeClock $clock): View
     {
-        $user = auth()->user();
-        $today = Carbon::today();
-
-        $attendance = Attendance::where('user_id', $user->id)
-            ->whereDate('work_date', $today)
-            ->first();
-
-        $break = Breaktime::whereHas('attendance', function($query) use ($user, $today) {
-            $query->where('user_id', $user->id)
-                ->whereDate('work_date', $today);
-        })
-        ->whereNull('end_time')
-        ->first();
+        $user = $request->user();
+        $now = CarbonImmutable::now();
+        $attendance = $clock->today($user, $now);
+        $state = $attendance?->state ?? 'idle';
 
         return view('home', [
-            'canStart' => !$attendance,
-            'canEnd' => $attendance && !$attendance->end_time && !$break,
-            'canBreakStart' => $attendance && !$attendance->end_time && !$break,
-            'canBreakEnd' => (bool)$break
+            'now' => $now,
+            'attendance' => $attendance,
+            'state' => $state,
+            'canStart' => $clock->allows($state, 'attendance.start'),
+            'canEnd' => $clock->allows($state, 'attendance.end'),
+            'canBreakStart' => $clock->allows($state, 'break.start'),
+            'canBreakEnd' => $clock->allows($state, 'break.end'),
+            'hasUnclosedPrevious' => $user->attendances()
+                ->where('work_date', '<', $now->toDateString())->whereNull('end_time')->exists(),
         ]);
     }
 }

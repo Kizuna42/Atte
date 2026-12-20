@@ -2,20 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request): View
     {
-        $users = User::paginate(5);
+        $users = $request->user()->visibleUsers()->withCount('attendances')->orderBy('id')->paginate(5);
+
         return view('users.index', compact('users'));
     }
 
-    public function show(User $user)
+    public function show(Request $request, string $user): View
     {
-        $attendances = $user->attendances()->paginate(10);
+        $user = $request->user()->visibleUsers()->findOrFail($user);
+        $attendances = $user->attendances()->with('breaktimes')->orderByDesc('work_date')->paginate(10);
+
         return view('users.show', compact('user', 'attendances'));
     }
 }
